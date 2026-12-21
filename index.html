@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Malabar gold rate history</title>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#faf7f8;--ink:#2b1020;--mute:#765c6a;--line:#dfd0d7;--k24:#a87708;--k22:#a4456b}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#220c19;--ink:#f6e9ef;--mute:#b99dab;--line:#4a2a3b;--k24:#eac15c;--k22:#e388ad}}
+body{margin:0 auto;max-width:860px;padding:24px 16px;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,sans-serif}
+h1,.price{font-family:Marcellus,serif;font-weight:400;margin:0}
+.now{display:flex;gap:48px;flex-wrap:wrap;margin:24px 0;padding:16px 0;border-block:1px solid var(--line)}
+.price{font-size:2.6rem}.k24{color:var(--k24)}.k22{color:var(--k22)}
+small{color:var(--mute);display:block}
+button,input{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:4px;padding:6px 12px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chart{position:relative;height:340px;margin:12px 0 32px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{text-align:right;padding:8px 4px;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left}
+</style></head><body>
+<h1>Malabar gold rate history</h1>
+<small id="status">Loading rates…</small>
+<div class="now">
+  <div class="k22">22K per gram<div class="price" id="p22">–</div><small id="d22"></small></div>
+  <div class="k24">24K per gram<div class="price" id="p24">–</div><small id="d24"></small></div>
+</div>
+<div id="ranges">
+  <button data-d="7">7 days</button> <button data-d="30">30 days</button> <button data-d="365">1 year</button> <button data-d="0" aria-pressed="true">All</button>
+</div>
+<div class="chart"><canvas id="c" aria-label="Price of 22K and 24K gold over time"></canvas></div>
+<h2>Price on a date</h2>
+<label>Date <input type="date" id="q"></label>
+<p id="answer" aria-live="polite">Pick a date to see its rate.</p>
+<h2>Recent records</h2>
+<table><thead><tr><th>Date</th><th>22K / g</th><th>24K / g</th></tr></thead><tbody id="rows"></tbody></table>
+<p><a href="data/rates.csv" style="color:inherit">Download all rates (CSV)</a></p>
+<script>
+const $=id=>document.getElementById(id);
+const inr=v=>'₹'+v.toLocaleString('en-IN');
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+fetch('data/rates.csv?'+Date.now()).then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
+  const data=t.trim().split('\n').slice(1).map(l=>{const [date,a,b]=l.split(',');return{date,k22:+a,k24:+b}});
+  if(!data.length){$('status').textContent='No rates yet. Run the gold-rates workflow once.';return}
+  const last=data.at(-1),prev=data.at(-2);
+  $('status').textContent='Last recorded '+last.date+'. Excludes GST and making charges.';
+  for(const k of [22,24]){
+    $('p'+k).textContent=inr(last['k'+k]);
+    if(prev){const d=last['k'+k]-prev['k'+k];$('d'+k).textContent=(d>0?'Up ':d<0?'Down ':'Change ')+inr(Math.abs(d))+' since '+prev.date}
+  }
+  const chart=window.Chart&&new Chart($('c'),{type:'line',data:{labels:[],datasets:[22,24].map(k=>({label:k+'K',data:[],borderColor:css('--k'+k),backgroundColor:css('--k'+k),pointRadius:2}))},
+    options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{x:{ticks:{color:css('--mute'),maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:css('--mute')},grid:{color:css('--line')}}},plugins:{legend:{labels:{color:css('--ink')}}}}});
+  function show(days){
+    const from=days?new Date(Date.parse(last.date)-(days-1)*864e5).toISOString().slice(0,10):'';
+    const s=data.filter(r=>r.date>=from);
+    if(!chart)return;
+    chart.data.labels=s.map(r=>r.date);
+    chart.data.datasets[0].data=s.map(r=>r.k22);chart.data.datasets[1].data=s.map(r=>r.k24);chart.update();
+  }
+  $('ranges').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    for(const x of $('ranges').children)x.setAttribute('aria-pressed',x===b);show(+b.dataset.d)};
+  show(0);
+  $('q').min=data[0].date;$('q').max=last.date;
+  $('q').onchange=e=>{const d=e.target.value;if(!d)return;
+    const r=data.findLast(x=>x.date<=d);
+    $('answer').textContent=r?`${r.date}: 22K ${inr(r.k22)}, 24K ${inr(r.k24)} per gram.`+(r.date!==d?` Nothing was recorded on ${d}, so this is the closest earlier rate.`:''):'Records start on '+data[0].date+'.'};
+  $('rows').innerHTML=data.slice(-15).reverse().map(r=>`<tr><td>${r.date}</td><td>${inr(r.k22)}</td><td>${inr(r.k24)}</td></tr>`).join('');
+}).catch(()=>$('status').textContent='Could not load data/rates.csv. Serve this folder over HTTP rather than opening the file.');
+</script></body></html>
