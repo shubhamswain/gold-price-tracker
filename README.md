@@ -1,1 +1,1 @@
-# malabar-gold-tracker
+# gold-price-tracker
